@@ -1,0 +1,14 @@
+node_modules/
+client/dist/
+config.json
+*.log
+.DS_Store
+progress.json
+progress.json.corrupt-*
+progress.json.unmatched-*
+*.tmp
+.env
+.env.*
+!.env.example
+backend/target/
+deploy/e2e/.work/

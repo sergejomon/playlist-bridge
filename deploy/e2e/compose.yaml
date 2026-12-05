@@ -1,0 +1,116 @@
+name: playlist-bridge-e2e
+
+services:
+  navidrome:
+    image: deluan/navidrome:0.65.0@sha256:9e53a54af883627d7c4ca54a7a11c804e4b89844544eb715656fa93badce0ce4
+    environment:
+      ND_MUSICFOLDER: /music
+      ND_DATAFOLDER: /data
+      ND_EXTAUTH_USERHEADER: x-authentik-username
+      ND_EXTAUTH_TRUSTEDSOURCES: ${E2E_SUBNET:?}
+      ND_SCANNER_SCHEDULE: "0"
+      ND_SCANNER_WATCHERWAIT: "0"
+      ND_ENABLEEXTERNALSERVICES: "false"
+      ND_ENABLEINSIGHTSCOLLECTOR: "false"
+    volumes:
+      - ${E2E_WORK:?}/music:/music:ro
+      - navidrome-data:/data
+    ports:
+      - "127.0.0.1::4533"
+    networks:
+      - e2e
+
+  lidarr:
+    image: lscr.io/linuxserver/lidarr:3.1.6.5079-ls51@sha256:3f8b3852b29be71c5cc3d070350d9993931323c96d0fadfbc64235794b3fc1af
+    environment:
+      PUID: ${E2E_UID:?}
+      PGID: ${E2E_GID:?}
+      LIDARR__AUTH__APIKEY: ${E2E_LIDARR_API_KEY:?}
+      LIDARR__AUTH__METHOD: External
+      LIDARR__AUTH__REQUIRED: DisabledForLocalAddresses
+      LIDARR__LOG__ANALYTICSENABLED: "false"
+    volumes:
+      - ${E2E_WORK:?}/music/lidarr:/music
+      - lidarr-config:/config
+    ports:
+      - "127.0.0.1::8686"
+    networks:
+      - e2e
+
+  postgres:
+    image: postgres:18@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328
+    environment:
+      POSTGRES_USER: playlistbridge
+      POSTGRES_DB: playlistbridge
+      POSTGRES_PASSWORD: ${E2E_DB_PASSWORD:?}
+    volumes:
+      - postgres-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "playlistbridge", "-d", "playlistbridge"]
+      interval: 2s
+      timeout: 5s
+      retries: 60
+    networks:
+      - e2e
+
+  pgbouncer:
+    image: edoburu/pgbouncer:v1.24.1-p1@sha256:3db3d7223e93af52b4116f642951a1a5fa44702a88c2a59cf7562cac19320c9e
+    volumes:
+      - ${E2E_WORK:?}/pgbouncer/pgbouncer.ini:/etc/pgbouncer/pgbouncer.ini:ro
+      - ${E2E_WORK:?}/pgbouncer/userlist.txt:/etc/pgbouncer/userlist.txt:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-p", "5432", "-U", "playlistbridge", "-d", "playlistbridge"]
+      interval: 2s
+      timeout: 5s
+      retries: 60
+    networks:
+      - e2e
+
+  bridge:
+    build:
+      context: ../..
+      dockerfile: Dockerfile
+    image: playlist-bridge-e2e/bridge:test
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    environment:
+      BRIDGE_PUBLIC_URL: https://${E2E_PUBLIC_HOST:?}
+      BRIDGE_API_URL: https://${E2E_API_HOST:?}
+      BRIDGE_TRUSTED_PROXIES: ${E2E_GATEWAY:?}/32
+      LIDARR_URL: http://lidarr:8686
+      LIDARR_API_KEY: ${E2E_LIDARR_API_KEY:?}
+      LIDARR_PUBLIC_URL: http://127.0.0.1:8686
+      LIDARR_ROOT_FOLDER: /music
+      LIDARR_QUALITY_PROFILE: Lossless
+      LIDARR_METADATA_PROFILE: Standard
+      NAVIDROME_URL: http://navidrome:4533
+      NAVIDROME_USER_HEADER: x-authentik-username
+      MUSICBRAINZ_CONTACT: https://example.invalid/playlist-bridge-e2e
+      QUARKUS_DATASOURCE_JDBC_URL: jdbc:postgresql://pgbouncer:5432/playlistbridge
+      QUARKUS_DATASOURCE_USERNAME: playlistbridge
+      QUARKUS_DATASOURCE_PASSWORD: ${E2E_DB_PASSWORD:?}
+    depends_on:
+      pgbouncer:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1::8080"
+    networks:
+      - e2e
+
+volumes:
+  navidrome-data:
+  lidarr-config:
+  postgres-data:
+
+networks:
+  e2e:
+    ipam:
+      config:
+        - subnet: ${E2E_SUBNET:?}
+          gateway: ${E2E_GATEWAY:?}

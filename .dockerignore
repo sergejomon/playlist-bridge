@@ -1,0 +1,17 @@
+*
+!package.json
+!package-lock.json
+!tsconfig.json
+!client
+!backend
+backend/*
+!backend/.mvn
+!backend/mvnw
+!backend/pom.xml
+!backend/src
+client/dist
+**/node_modules
+**/.env
+**/.env.*
+**/config.json
+**/progress.json*
