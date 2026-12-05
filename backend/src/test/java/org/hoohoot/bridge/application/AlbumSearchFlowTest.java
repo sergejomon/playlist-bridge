@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.hoohoot.bridge.domain.AlbumCandidate;
@@ -66,13 +67,13 @@ class AlbumSearchFlowTest {
         Harness h = with(T1, T2, T3);
         h.musicbrainz.byIsrc = isrc -> List.of(release("rg-1"));
 
-        h.bridge.searchAlbumCandidates("alb-1", new SearchRequest(SearchMode.SONG, "t3", null, null, null));
+        h.bridge.searchAlbumCandidates("alb-1", new SearchRequest(SearchMode.SONG, "t3", null, null, null, null));
 
         assertEquals(List.of("USAAA0000003"), h.musicbrainz.isrcSearches);
         assertEquals(List.of("Artist|Gamma"), h.musicbrainz.recordingSearches);
         assertEquals(List.of(), h.musicbrainz.releaseGroupSearches);
         refused(400, () -> h.bridge.searchAlbumCandidates("alb-1",
-                new SearchRequest(SearchMode.SONG, "absent", null, null, null)));
+                new SearchRequest(SearchMode.SONG, "absent", null, null, null, null)));
     }
 
     @Test
@@ -80,8 +81,8 @@ class AlbumSearchFlowTest {
         Harness h = with(T1);
         h.musicbrainz.recordings = (artist, title) -> List.of(release("rg-1"));
 
-        h.bridge.searchAlbumCandidates("alb-1", new SearchRequest(SearchMode.SONG, "t1", "Else", "Other", null));
-        h.bridge.searchAlbumCandidates("alb-1", new SearchRequest(SearchMode.ALBUM, null, "", null, "Best of"));
+        h.bridge.searchAlbumCandidates("alb-1", new SearchRequest(SearchMode.SONG, "t1", "Else", "Other", null, null));
+        h.bridge.searchAlbumCandidates("alb-1", new SearchRequest(SearchMode.ALBUM, null, "", null, "Best of", null));
 
         assertEquals(List.of(), h.musicbrainz.isrcSearches);
         assertEquals(List.of("Else|Other"), h.musicbrainz.recordingSearches);
@@ -96,7 +97,7 @@ class AlbumSearchFlowTest {
         h.musicbrainz.releaseTracks = List.of(
                 new ReleaseTrack(1, "1", "Other name", "X", null, List.of("USAAA0000001")),
                 new ReleaseTrack(1, "2", "Beta", "Artist", null, List.of()));
-        h.bridge.searchAlbumCandidates("alb-1", new SearchRequest(SearchMode.ALBUM, null, null, null, null));
+        h.bridge.searchAlbumCandidates("alb-1", new SearchRequest(SearchMode.ALBUM, null, null, null, null, null));
 
         TrackList list = h.bridge.loadTrackList("alb-1", "rg-1", null);
 
@@ -220,5 +221,102 @@ class AlbumSearchFlowTest {
         assertEquals("X", skipped.selectedCandidateId());
         assertEquals(false, restored.skipped());
         assertEquals("X", restored.selectedCandidateId());
+    }
+
+    private static AlbumCandidate by(String id, String artist, String type) {
+        return new AlbumCandidate(id, "Title " + id, artist, null, null, type, null, null, List.of(), null);
+    }
+
+    private static SearchRequest artistSearch(String artist) {
+        return new SearchRequest(SearchMode.ARTIST, null, artist, null, null, null);
+    }
+
+    private static SearchRequest reference(String text) {
+        return new SearchRequest(SearchMode.MBID, null, null, null, null, text);
+    }
+
+    @Test
+    void listsTheReleaseGroupsOfTheArtistWithAlbumsFirst() {
+        Harness h = with(T1);
+        h.musicbrainz.artistGroups = artist -> List.of(
+                by("single", "Artist", "Single"), by("ep", "Artist", "EP"), by("album", "Artist", "Album"));
+
+        AlbumGroup group = h.bridge.searchAlbumCandidates("alb-1", artistSearch(null));
+
+        assertEquals(List.of("album", "ep", "single"), ids(group));
+        assertEquals(List.of(first(h).artistName()), h.musicbrainz.artistSearches);
+        assertEquals(new AlbumGroup.LastSearch(SearchMode.ARTIST, 3), group.lastSearch());
+        assertNull(group.selectedCandidateId());
+        assertTrue(h.musicbrainz.recordingSearches.stream().noneMatch(search -> search.startsWith("Other")));
+        assertTrue(h.musicbrainz.isrcSearches.isEmpty());
+        assertTrue(h.musicbrainz.releaseGroupSearches.isEmpty());
+    }
+
+    @Test
+    void choosesTheOnlyReleaseOfAnArtistButNeverVariousArtists() {
+        Harness h = with(T1);
+        h.musicbrainz.artistGroups = artist -> List.of(by("various", "Various Artists", "Album"));
+        assertNull(h.bridge.searchAlbumCandidates("alb-1", artistSearch("Compilers")).selectedCandidateId());
+        h.musicbrainz.artistGroups = artist -> List.of(by("only", "Artist", "Album"));
+
+        AlbumGroup group = h.bridge.searchAlbumCandidates("alb-1", artistSearch("Artist"));
+
+        assertEquals("only", group.selectedCandidateId());
+        assertEquals(List.of("Compilers", "Artist"), h.musicbrainz.artistSearches);
+    }
+
+    private static final String MBID = "0b1c2d3e-0000-4000-8000-00000000abcd";
+
+    @Test
+    void looksUpAReleaseGroupLinkAndAReleaseLink() {
+        Harness h = with(T1);
+        h.musicbrainz.groups = id -> Optional.of(by("rg-group", "Artist", "Album"));
+        h.musicbrainz.groupsOfReleases = id -> Optional.of(by("rg-release", "Artist", "Album"));
+
+        AlbumGroup group = h.bridge.searchAlbumCandidates("alb-1",
+                reference("https://musicbrainz.org/release-group/" + MBID));
+
+        assertEquals("rg-group", group.selectedCandidateId());
+        assertEquals(new AlbumGroup.LastSearch(SearchMode.MBID, 1), group.lastSearch());
+        assertTrue(h.musicbrainz.releaseLookups.isEmpty());
+
+        AlbumGroup released = h.bridge.searchAlbumCandidates("alb-1",
+                reference(" https://beta.musicbrainz.org/release/" + MBID.toUpperCase() + "/cover-art "));
+
+        assertTrue(ids(released).contains("rg-release"));
+        assertEquals("rg-group", released.selectedCandidateId());
+        assertEquals(List.of(MBID), h.musicbrainz.releaseLookups);
+        assertEquals(List.of(MBID), h.musicbrainz.groupLookups);
+    }
+
+    @Test
+    void triesABareIdAsAReleaseGroupAndThenAsARelease() {
+        Harness h = with(T1);
+        h.musicbrainz.groupsOfReleases = id -> Optional.of(by("rg-release", "Artist", "Album"));
+
+        AlbumGroup group = h.bridge.searchAlbumCandidates("alb-1", reference(MBID));
+
+        assertEquals(List.of("rg-release"), ids(group));
+        assertEquals(List.of(MBID), h.musicbrainz.groupLookups);
+        assertEquals(List.of(MBID), h.musicbrainz.releaseLookups);
+    }
+
+    @Test
+    void recordsThatAnUnknownIdFoundNothing() {
+        Harness h = with(T1);
+
+        AlbumGroup group = h.bridge.searchAlbumCandidates("alb-1", reference(MBID));
+
+        assertEquals(new AlbumGroup.LastSearch(SearchMode.MBID, 0), group.lastSearch());
+    }
+
+    @Test
+    void refusesTextThatIsNoReference() {
+        Harness h = with(T1);
+
+        refused(400, () -> h.bridge.searchAlbumCandidates("alb-1", reference("Dummy")));
+        refused(400, () -> h.bridge.searchAlbumCandidates("alb-1", reference(null)));
+
+        assertTrue(h.musicbrainz.groupLookups.isEmpty());
     }
 }

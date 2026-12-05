@@ -33,9 +33,11 @@ import org.hoohoot.bridge.domain.LidarrCheckState;
 import org.hoohoot.bridge.domain.LidarrChecks;
 import org.hoohoot.bridge.domain.LidarrClient;
 import org.hoohoot.bridge.domain.LidarrOptions;
+import org.hoohoot.bridge.domain.LidarrPage;
 import org.hoohoot.bridge.domain.LidarrRootFolder;
 import org.hoohoot.bridge.domain.Matching;
 import org.hoohoot.bridge.domain.MusicBrainzClient;
+import org.hoohoot.bridge.domain.MusicBrainzReference;
 import org.hoohoot.bridge.domain.NavidromeClient;
 import org.hoohoot.bridge.domain.PlannedAlbum;
 import org.hoohoot.bridge.domain.PlanAction;
@@ -64,6 +66,8 @@ public class BridgeService {
     private static final String BUSY = "Albums are being requested. Try again when that has finished.";
     private static final String SYNC_BUSY = "A playlist is being synced. Try again when that has finished.";
     private static final String UNKNOWN_PLAYLIST = "Another playlist was opened in this app. Reload the page.";
+    private static final String BAD_REFERENCE =
+            "That is not a MusicBrainz release ID or link. Paste one from musicbrainz.org.";
     private static final String RENAMED = "Your user name changed. Reload the page.";
     private static final Set<AlbumRequestStatus> RETRYABLE = Set.of(
             AlbumRequestStatus.NOT_FOUND, AlbumRequestStatus.FAILED, AlbumRequestStatus.SEARCH_UNKNOWN);
@@ -343,7 +347,7 @@ public class BridgeService {
     }
 
     public AlbumGroup searchAlbumCandidates(String groupId) {
-        return searchAlbumCandidates(groupId, new SearchRequest(SearchMode.AUTO, null, null, null, null));
+        return searchAlbumCandidates(groupId, new SearchRequest(SearchMode.AUTO, null, null, null, null, null));
     }
 
     public AlbumGroup searchAlbumCandidates(String groupId, SearchRequest search) {
@@ -360,13 +364,18 @@ public class BridgeService {
             group = findGroup(playlist, groupId);
         }
         Map<String, AlbumCandidate> found = new LinkedHashMap<>();
-        if (search.mode() != SearchMode.ALBUM) {
-            searchSongs(group, search, found);
-        }
-        if (search.mode() == SearchMode.ALBUM || (search.mode() == SearchMode.AUTO && found.isEmpty())) {
-            AlbumCandidates.merge(found, musicbrainz.searchReleaseGroups(
-                    Objects.requireNonNullElse(search.artist(), group.artistName()),
-                    Objects.requireNonNullElse(search.album(), group.albumName())));
+        String artist = Objects.requireNonNullElse(search.artist(), group.artistName());
+        switch (search.mode()) {
+            case SONG -> searchSongs(group, search, found);
+            case ALBUM -> searchAlbum(artist, group, search, found);
+            case ARTIST -> AlbumCandidates.merge(found, musicbrainz.getArtistReleaseGroups(artist));
+            case MBID -> AlbumCandidates.merge(found, findReleaseGroup(search.mbid()).stream().toList());
+            case AUTO -> {
+                searchSongs(group, search, found);
+                if (found.isEmpty()) {
+                    searchAlbum(artist, group, search, found);
+                }
+            }
         }
         synchronized (this) {
             unchanged.run();
@@ -375,6 +384,40 @@ public class BridgeService {
             persist(playlist);
             return searched;
         }
+    }
+
+    private void searchAlbum(String artist, AlbumGroup group, SearchRequest search,
+            Map<String, AlbumCandidate> found) {
+        AlbumCandidates.merge(found, musicbrainz.searchReleaseGroups(
+                artist, Objects.requireNonNullElse(search.album(), group.albumName())));
+    }
+
+    private Optional<AlbumCandidate> findReleaseGroup(String text) {
+        MusicBrainzReference reference = MusicBrainzReference.parse(text)
+                .orElseThrow(() -> new BridgeException(BAD_REFERENCE, 400));
+        return switch (reference.kind()) {
+            case RELEASE_GROUP -> musicbrainz.getReleaseGroup(reference.id());
+            case RELEASE -> musicbrainz.getReleaseGroupOfRelease(reference.id());
+            case EITHER -> musicbrainz.getReleaseGroup(reference.id())
+                    .or(() -> musicbrainz.getReleaseGroupOfRelease(reference.id()));
+        };
+    }
+
+    public LidarrPage lidarrPage(PlaylistAddress at, String groupId, String musicbrainzId, String lidarrPublicUrl) {
+        AlbumGroup group;
+        synchronized (this) {
+            group = findGroup(required(at), groupId);
+        }
+        if (musicbrainzId != null
+                && group.candidates().stream().noneMatch(c -> c.musicbrainzId().equals(musicbrainzId))) {
+            throw new BridgeException("The release is not in the candidate list", 400);
+        }
+        String chosen = musicbrainzId != null ? musicbrainzId : group.selectedCandidateId();
+        if (chosen == null) {
+            throw new BridgeException("Choose a release first, then open it in Lidarr.", 400);
+        }
+        boolean known = lidarr.lookupAlbum(chosen).filter(album -> album.id() > 0).isPresent();
+        return LidarrPage.of(lidarrPublicUrl, known, chosen);
     }
 
     private void searchSongs(AlbumGroup group, SearchRequest search, Map<String, AlbumCandidate> found) {

@@ -444,4 +444,87 @@ class MusicBrainzApiClientTest {
 
         assertEquals("releasegroup:\"Best\"", server.last().query("query"));
     }
+
+    private static final String MBID = "0b1c2d3e-0000-4000-8000-00000000abcd";
+
+    private static String artistPage(int count, int size) {
+        String groups = IntStream.range(0, size)
+                .mapToObj(i -> releaseGroup("rg-" + i, QUEEN))
+                .collect(Collectors.joining(","));
+        return "{\"release-group-count\":" + count + ",\"release-groups\":[" + groups + "]}";
+    }
+
+    @Test
+    void findsTheArtistAndBrowsesItsReleaseGroups() {
+        server.answer(request -> request.path().equals("/ws/2/artist")
+                ? Reply.ok("{\"artists\":[{\"id\":\"artist-1\",\"name\":\"Queen\"}]}")
+                : Reply.ok(artistPage(101, "0".equals(request.query("offset")) ? 100 : 1)));
+
+        List<AlbumCandidate> found = client().getArtistReleaseGroups("AC/DC");
+
+        assertEquals(101, found.size());
+        assertEquals("artist-1", found.getFirst().artistMbId());
+        assertEquals("artist:\"AC\\/DC\"", server.requests().getFirst().query("query"));
+        assertEquals("1", server.requests().getFirst().query("limit"));
+        assertEquals("artist-1", server.last().query("artist"));
+        assertEquals("artist-credits", server.last().query("inc"));
+        assertEquals("100", server.last().query("offset"));
+        assertEquals(3, server.requests().size());
+        assertEquals(List.of(1100L, 1100L), waits);
+    }
+
+    @Test
+    void readsAtMostFivePagesOfAnArtist() {
+        server.answer(request -> Reply.ok(artistPage(900, 100)));
+
+        assertEquals(500, client().getArtistReleaseGroups(MBID).size());
+        assertEquals(5, server.requests().size());
+        assertEquals(MBID, server.last().query("artist"));
+    }
+
+    @Test
+    void findsNothingForAnUnknownOrEmptyArtist() {
+        server.answer(request -> Reply.ok("{\"artists\":[]}"));
+
+        assertEquals(List.of(), client().getArtistReleaseGroups(" "));
+        assertTrue(server.requests().isEmpty());
+        assertEquals(List.of(), client().getArtistReleaseGroups("Nobody"));
+        assertEquals(1, server.requests().size());
+    }
+
+    @Test
+    void readsAReleaseGroupById() {
+        server.answer(request -> Reply.ok(releaseGroup(MBID, QUEEN)));
+
+        AlbumCandidate found = client().getReleaseGroup(MBID).orElseThrow();
+
+        assertEquals(MBID, found.musicbrainzId());
+        assertEquals("Queen", found.artist());
+        assertEquals("/ws/2/release-group/" + MBID, server.last().path());
+        assertEquals("artist-credits", server.last().query("inc"));
+    }
+
+    @Test
+    void turnsAReleaseIntoItsReleaseGroup() {
+        server.answer(request -> Reply.ok("{" + QUEEN + ",\"release-group\":" + releaseGroup("rg-1", "") + "}"));
+
+        AlbumCandidate found = client().getReleaseGroupOfRelease(MBID).orElseThrow();
+
+        assertEquals("rg-1", found.musicbrainzId());
+        assertEquals("Queen", found.artist());
+        assertEquals("/ws/2/release/" + MBID, server.last().path());
+        assertEquals("release-groups+artist-credits", server.last().query("inc"));
+    }
+
+    @Test
+    void findsNothingForAMissingIdAndNeverAsksForSomethingElse() {
+        server.answer(request -> Reply.status(404));
+
+        assertTrue(client().getReleaseGroup(MBID).isEmpty());
+        assertTrue(client().getReleaseGroupOfRelease(MBID).isEmpty());
+        assertTrue(client().getReleaseGroup("../artist").isEmpty());
+        assertTrue(client().getReleaseGroupOfRelease("rg-1").isEmpty());
+        assertEquals(2, server.requests().size());
+        assertThrows(MusicBrainzException.class, () -> client().getReleaseTracks("edition"));
+    }
 }

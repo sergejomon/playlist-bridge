@@ -11,18 +11,25 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
+import org.hoohoot.bridge.adapter.out.musicbrainz.MusicBrainzResponses.Artist;
+import org.hoohoot.bridge.adapter.out.musicbrainz.MusicBrainzResponses.ArtistSearch;
 import org.hoohoot.bridge.adapter.out.musicbrainz.MusicBrainzResponses.EditionList;
 import org.hoohoot.bridge.adapter.out.musicbrainz.MusicBrainzResponses.Recording;
 import org.hoohoot.bridge.adapter.out.musicbrainz.MusicBrainzResponses.RecordingSearch;
+import org.hoohoot.bridge.adapter.out.musicbrainz.MusicBrainzResponses.Release;
 import org.hoohoot.bridge.adapter.out.musicbrainz.MusicBrainzResponses.ReleaseDetail;
+import org.hoohoot.bridge.adapter.out.musicbrainz.MusicBrainzResponses.ReleaseGroup;
 import org.hoohoot.bridge.adapter.out.musicbrainz.MusicBrainzResponses.ReleaseGroupSearch;
 import org.hoohoot.bridge.domain.AlbumCandidate;
 import org.hoohoot.bridge.domain.Edition;
 import org.hoohoot.bridge.domain.MusicBrainzClient;
 import org.hoohoot.bridge.domain.MusicBrainzException;
+import org.hoohoot.bridge.domain.MusicBrainzReference;
 import org.hoohoot.bridge.domain.ReleaseTrack;
 
 public class MusicBrainzApiClient implements MusicBrainzClient {
@@ -32,7 +39,7 @@ public class MusicBrainzApiClient implements MusicBrainzClient {
     private static final Duration TIMEOUT = Duration.ofSeconds(30);
     private static final int PAGE_SIZE = 100;
     private static final int RELEASE_GROUP_LIMIT = 25;
-    private static final int MAX_ISRC_PAGES = 5;
+    private static final int MAX_PAGES = 5;
     private static final int MAX_RETRIES = 3;
     private static final long MAX_RETRY_WAIT_MS = 30000;
     private static final long DEFAULT_RETRY_WAIT_MS = 2000;
@@ -72,7 +79,7 @@ public class MusicBrainzApiClient implements MusicBrainzClient {
             return List.of();
         }
         List<AlbumCandidate> candidates = new ArrayList<>();
-        for (int page = 0; page < MAX_ISRC_PAGES; page++) {
+        for (int page = 0; page < MAX_PAGES; page++) {
             int offset = page * PAGE_SIZE;
             RecordingSearch data = recordingSearch("isrc:" + code, offset);
             List<Recording> recordings = data.recordings() == null ? List.of() : data.recordings();
@@ -101,6 +108,67 @@ public class MusicBrainzApiClient implements MusicBrainzClient {
     }
 
     @Override
+    public List<AlbumCandidate> getArtistReleaseGroups(String artist) {
+        Optional<String> artistId = artistId(artist.strip());
+        if (artistId.isEmpty()) {
+            return List.of();
+        }
+        List<AlbumCandidate> candidates = new ArrayList<>();
+        for (int page = 0; page < MAX_PAGES; page++) {
+            int offset = page * PAGE_SIZE;
+            ReleaseGroupSearch data = get(
+                    () -> api.releaseGroupsOfArtist(agent, MediaType.APPLICATION_JSON, artistId.get(),
+                            "artist-credits", PAGE_SIZE, offset, "json"),
+                    ReleaseGroupSearch.class);
+            List<ReleaseGroup> groups = data.releaseGroups() == null ? List.of() : data.releaseGroups();
+            candidates.addAll(MusicBrainzMapping.fromReleaseGroups(groups));
+            int count = data.count() == null ? 0 : data.count();
+            if (groups.size() < PAGE_SIZE || offset + groups.size() >= count) {
+                break;
+            }
+        }
+        return candidates;
+    }
+
+    @Override
+    public Optional<AlbumCandidate> getReleaseGroup(String releaseGroupId) {
+        if (!MusicBrainzReference.isMbid(releaseGroupId)) {
+            return Optional.empty();
+        }
+        return find(
+                () -> api.releaseGroup(
+                        agent, MediaType.APPLICATION_JSON, releaseGroupId, "artist-credits", "json"),
+                ReleaseGroup.class)
+                .flatMap(group -> MusicBrainzMapping.fromReleaseGroup(group, null));
+    }
+
+    @Override
+    public Optional<AlbumCandidate> getReleaseGroupOfRelease(String releaseId) {
+        if (!MusicBrainzReference.isMbid(releaseId)) {
+            return Optional.empty();
+        }
+        return find(
+                () -> api.release(
+                        agent, MediaType.APPLICATION_JSON, releaseId, "release-groups+artist-credits", "json"),
+                Release.class)
+                .flatMap(release -> MusicBrainzMapping.fromReleaseGroup(release.releaseGroup(), release.artistCredit()));
+    }
+
+    private Optional<String> artistId(String artist) {
+        if (artist.isEmpty() || MusicBrainzReference.isMbid(artist)) {
+            return Optional.of(artist.toLowerCase(Locale.ROOT)).filter(id -> !id.isEmpty());
+        }
+        ArtistSearch data = get(
+                () -> api.artists(agent, MediaType.APPLICATION_JSON, "artist:" + phrase(artist), 1, "json"),
+                ArtistSearch.class);
+        return Stream.ofNullable(data.artists())
+                .flatMap(List::stream)
+                .map(Artist::id)
+                .filter(id -> id != null && !id.isEmpty())
+                .findFirst();
+    }
+
+    @Override
     public List<Edition> getEditions(String releaseGroupId) {
         EditionList data = get(
                 () -> api.releases(agent, MediaType.APPLICATION_JSON, releaseGroupId, "media", PAGE_SIZE, "json"),
@@ -124,6 +192,10 @@ public class MusicBrainzApiClient implements MusicBrainzClient {
     }
 
     private <T> T get(Supplier<Response> call, Class<T> type) {
+        return find(call, type).orElseThrow(() -> failed(404));
+    }
+
+    private <T> Optional<T> find(Supplier<Response> call, Class<T> type) {
         for (int attempt = 0; ; attempt++) {
             limiter.acquire();
             long retryDelay;
@@ -131,10 +203,12 @@ public class MusicBrainzApiClient implements MusicBrainzClient {
                 int status = response.getStatus();
                 if ((status == 503 || status == 429) && attempt < MAX_RETRIES) {
                     retryDelay = retryDelay(response.getHeaderString("Retry-After"));
+                } else if (status == 404) {
+                    return Optional.empty();
                 } else if (status < 200 || status >= 300) {
-                    throw new MusicBrainzException("MusicBrainz API error: " + status);
+                    throw failed(status);
                 } else {
-                    return read(response, type);
+                    return Optional.of(read(response, type));
                 }
             }
             limiter.pause(retryDelay);
@@ -159,6 +233,10 @@ public class MusicBrainzApiClient implements MusicBrainzClient {
             throw unreadable();
         }
         throw unreadable();
+    }
+
+    private static MusicBrainzException failed(int status) {
+        return new MusicBrainzException("MusicBrainz API error: " + status);
     }
 
     private static MusicBrainzException unreadable() {

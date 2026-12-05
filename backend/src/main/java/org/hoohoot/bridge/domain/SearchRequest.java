@@ -8,5 +8,6 @@ public record SearchRequest(
         String trackId,
         String artist,
         String title,
-        String album) {
+        String album,
+        String mbid) {
 }

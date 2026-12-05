@@ -114,7 +114,15 @@
             </template>
             <button type="button" class="secondary" :disabled="busy" @click="search(group, { mode: 'song', trackId: songChoice[group.spotifyAlbumId] })">Search by song</button>
             <button type="button" class="secondary" :disabled="busy" @click="search(group, { mode: 'album' })">Search by album</button>
+            <button type="button" class="secondary" :disabled="busy" @click="search(group, { mode: 'artist' })">Search by artist</button>
+            <button type="button" class="secondary" :disabled="busy || group.selectedCandidateId === undefined" :title="group.selectedCandidateId === undefined ? 'Choose a release first.' : undefined" @click="openLidarr(group)">Open in Lidarr</button>
             <button type="button" class="secondary" :disabled="busy" :aria-expanded="edits[group.spotifyAlbumId] !== undefined" @click="toggleEdit(group)">Edit search</button>
+            <p v-if="blockedPage(group)"><a :href="blockedPage(group)" target="_blank" rel="noopener noreferrer">Open the Lidarr page</a></p>
+            <div class="field">
+              <label :for="'reference-' + group.spotifyAlbumId">MusicBrainz release ID or link</label>
+              <input :id="'reference-' + group.spotifyAlbumId" v-model="references[group.spotifyAlbumId]" maxlength="300" />
+              <button type="button" class="secondary" :disabled="busy || !canSearchReference(references[group.spotifyAlbumId])" @click="search(group, referenceSearch(references[group.spotifyAlbumId] ?? ''))">Search by MusicBrainz ID</button>
+            </div>
             <div v-if="edits[group.spotifyAlbumId]" class="panel">
               <div v-if="group.tracks.length > 1" class="field">
                 <label :for="'edit-track-' + group.spotifyAlbumId">Song from your playlist</label>
@@ -194,9 +202,10 @@
 <script setup lang="ts">
 import { ref, computed, nextTick, onBeforeUnmount, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
-import { ApiError, checkLidarr, decideMatch, rematch, getSession, searchAlbums, selectAlbum, skipAlbum } from '../api/client'
+import { ApiError, checkLidarr, decideMatch, getLidarrPage, rematch, getSession, searchAlbums, selectAlbum, skipAlbum } from '../api/client'
 import { errorMessage } from '../logic/errors'
-import { candidateCoverage, canCollapse, canContinueReview, canSearchForm, checkFor, checkLabel, editedSearch, rematchText, coverageOf, decisionLabel, decisionOf, groupLabel, groupState, isDoubtful, isMatched, isRequestable, isSharedCredit, openGroups, offerSyncDirectly, otherReleasesLabel, runInSequence, searchForm, searchOutcome, searchTargets, skippedNotice, skipUnresolvedLabel, songNames, visibleCandidates } from '../logic/review'
+import { openInNewTab } from '../logic/lidarr'
+import { candidateCoverage, canCollapse, canContinueReview, canSearchForm, canSearchReference, referenceSearch, checkFor, checkLabel, editedSearch, rematchText, coverageOf, decisionLabel, decisionOf, groupLabel, groupState, isDoubtful, isMatched, isRequestable, isSharedCredit, openGroups, offerSyncDirectly, otherReleasesLabel, runInSequence, searchForm, searchOutcome, searchTargets, skippedNotice, skipUnresolvedLabel, songNames, visibleCandidates } from '../logic/review'
 import { candidateTypeLabel, candidateYearLabel, confidenceLabel, formatDuration, matchTitle, navidromeTitle } from '../logic/labels'
 import TrackListPanel from './TrackListPanel.vue'
 import type { SearchForm } from '../logic/review'
@@ -220,6 +229,8 @@ const progressText = ref('')
 const failedSearches = ref<string[]>([])
 const edits = ref<Record<string, SearchForm>>({})
 const songChoice = ref<Record<string, string | undefined>>({})
+const references = ref<Record<string, string | undefined>>({})
+const lidarrLinks = ref<Record<string, { release: string; url: string } | undefined>>({})
 const expanded = ref<ReadonlySet<string>>(new Set())
 const openLists = ref<ReadonlySet<string>>(new Set())
 
@@ -404,6 +415,32 @@ async function search(group: AlbumGroup, request: SearchRequest): Promise<void> 
   } finally {
     busy.value = false
     busyGroup.value = ''
+  }
+}
+
+function blockedPage(group: AlbumGroup): string | undefined {
+  const link = lidarrLinks.value[group.spotifyAlbumId]
+  return link && link.release === group.selectedCandidateId ? link.url : undefined
+}
+
+async function openLidarr(group: AlbumGroup): Promise<void> {
+  const id = group.spotifyAlbumId
+  const release = group.selectedCandidateId
+  if (release === undefined) {
+    return
+  }
+  busy.value = true
+  error.value = ''
+  delete lidarrLinks.value[id]
+  try {
+    const url = await openInNewTab(async () => (await getLidarrPage(id)).url, () => window.open('', '_blank'))
+    if (url !== undefined) {
+      lidarrLinks.value[id] = { release, url }
+    }
+  } catch (e) {
+    error.value = errorMessage(e)
+  } finally {
+    busy.value = false
   }
 }
 

@@ -8,6 +8,7 @@ import type {
   CreatedToken,
   DemoConnectBody,
   LidarrCheck,
+  LidarrPage,
   ImportResult,
   LidarrOptionSelection,
   LidarrOptions,
@@ -48,7 +49,7 @@ function messageFrom(body: unknown, status: number): string {
 }
 
 const PLAYLIST_PATHS = [
-  '/search-albums', '/track-list', '/select-album', '/skip-album', '/match-decision', '/confirm-summary', '/confirm',
+  '/search-albums', '/lidarr-page', '/track-list', '/select-album', '/skip-album', '/match-decision', '/confirm-summary', '/confirm',
   '/check-lidarr', '/rematch', '/resume', '/retry-search', '/request-status', '/sync-preview', '/sync',
 ]
 
@@ -139,6 +140,10 @@ export function removeBridge(playlistId: string): Promise<BridgeOverview[]> {
 
 export function searchAlbums(groupId: string, search: SearchRequest = { mode: 'auto' }): Promise<AlbumGroup> {
   return request<AlbumGroup>('POST', '/search-albums', { groupId, ...search })
+}
+
+export function getLidarrPage(groupId: string): Promise<LidarrPage> {
+  return request<LidarrPage>('POST', '/lidarr-page', { groupId })
 }
 
 export function loadTrackList(groupId: string, musicbrainzId: string, editionId?: string): Promise<TrackList> {

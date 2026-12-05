@@ -20,10 +20,13 @@ import {
   offerSyncDirectly,
   runInSequence,
   editedSearch,
+  canSearchReference,
+  referenceSearch,
   searchForm,
   searchTargets,
   skippedNotice,
 } from '../client/src/logic/review'
+import { openInNewTab } from '../client/src/logic/lidarr'
 import { formatDuration } from '../client/src/logic/labels'
 import { albumGroup, candidate, trackMatch } from './client-fixtures'
 
@@ -211,5 +214,43 @@ describe('Lidarr check', () => {
     expect(checkLabel(check)).toBe('Downloaded, waiting for Navidrome (10 of 10 files)')
     expect(checkLabel({ ...check, state: 'unknown', files: undefined, message: 'no answer' })).toBe('Could not be checked: no answer')
     expect([0, 1, 2].map(rematchText)).toEqual(['No new songs in Navidrome.', '1 new song found in Navidrome.', '2 new songs found in Navidrome.'])
+  })
+})
+
+describe('search by MusicBrainz ID', () => {
+  it('sends the trimmed reference', () => {
+    expect(referenceSearch('  https://musicbrainz.org/release/x  ')).toEqual({ mode: 'mbid', mbid: 'https://musicbrainz.org/release/x' })
+    expect(canSearchReference(undefined)).toBe(false)
+    expect(canSearchReference('  ')).toBe(false)
+    expect(canSearchReference('x')).toBe(true)
+  })
+})
+
+describe('opening the Lidarr page', () => {
+  function tab() {
+    const opened: string[] = []
+    const state = { closed: false }
+    return {
+      opened,
+      state,
+      page: { opener: 'app' as unknown, location: { replace: (url: string) => { opened.push(url) } }, close: () => { state.closed = true } },
+    }
+  }
+
+  it('shows the page in a new tab without access to the app', async () => {
+    const { page, opened } = tab()
+    expect(await openInNewTab(async () => 'https://lidarr/album/x', () => page)).toBeUndefined()
+    expect(opened).toEqual(['https://lidarr/album/x'])
+    expect(page.opener).toBeNull()
+  })
+
+  it('hands the address back when the browser blocks the tab', async () => {
+    expect(await openInNewTab(async () => 'https://lidarr/album/x', () => null)).toBe('https://lidarr/album/x')
+  })
+
+  it('closes the tab when the address cannot be read', async () => {
+    const { page, state } = tab()
+    await expect(openInNewTab(async () => { throw new Error('no') }, () => page)).rejects.toThrow('no')
+    expect(state.closed).toBe(true)
   })
 })

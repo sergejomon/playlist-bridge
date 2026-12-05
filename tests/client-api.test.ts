@@ -4,6 +4,8 @@ import {
   confirmRequests,
   connect,
   decideMatch,
+  getLidarrPage,
+  searchAlbums,
   getStatus,
   getSession,
   previewSync,
@@ -70,6 +72,26 @@ describe('API client with a mocked fetch', () => {
     await decideMatch(4, false)
     expect(sent[0].url).toBe('/api/match-decision')
     expect(JSON.parse(String(sent[0].init?.body))).toEqual({ position: 4, accepted: false })
+  })
+
+  it('posts a search by artist and by MusicBrainz ID', async () => {
+    await searchAlbums('alb', { mode: 'artist' })
+    await searchAlbums('alb', { mode: 'mbid', mbid: 'abc' })
+    expect(sent.map((s) => JSON.parse(String(s.init?.body)))).toEqual([
+      { groupId: 'alb', mode: 'artist' },
+      { groupId: 'alb', mode: 'mbid', mbid: 'abc' },
+    ])
+  })
+
+  it('asks for the Lidarr page of the open playlist', async () => {
+    reply = jsonResponse(200, { playlistId: 'pl-1' })
+    await getSession()
+    reply = jsonResponse(200, { url: 'https://lidarr/album/x' })
+    expect(await getLidarrPage('alb')).toEqual({ url: 'https://lidarr/album/x' })
+    expect(sent[1].url).toBe('/api/lidarr-page')
+    expect(sent[1].init?.method).toBe('POST')
+    expect(sent[1].init?.headers).toEqual({ 'Content-Type': 'application/json', 'X-Playlist-Id': 'pl-1' })
+    expect(JSON.parse(String(sent[1].init?.body))).toEqual({ groupId: 'alb' })
   })
 
   it('posts the confirm plan and approvals and reads the accepted requests', async () => {

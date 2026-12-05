@@ -35,7 +35,12 @@ final class MusicBrainzResponses {
     record RecordingSearch(Integer count, List<Recording> recordings) {
     }
 
-    record ReleaseGroupSearch(@JsonProperty("release-groups") List<ReleaseGroup> releaseGroups) {
+    record ReleaseGroupSearch(
+            @JsonProperty("release-group-count") Integer count,
+            @JsonProperty("release-groups") List<ReleaseGroup> releaseGroups) {
+    }
+
+    record ArtistSearch(List<Artist> artists) {
     }
 
     record EditionMedium(String format, @JsonProperty("track-count") Integer trackCount) {

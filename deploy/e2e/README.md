@@ -25,7 +25,8 @@ Each run starts from nothing, uses only the Compose project `playlist-bridge-e2e
 - A second user cannot read or change the first user's playlist.
 - A token is created, only its hash is stored, it works at the API address from any peer, it is refused on browser-only routes and after it is revoked. The playlist flow runs with this token.
 - Matching by ISRC and by title and artist, one doubtful match that is accepted, album groups.
-- Release search on MusicBrainz, song list, selection, skip, Lidarr options, confirmation.
+- Release search on MusicBrainz, also by artist and by MusicBrainz ID or release link, song list, selection, skip, Lidarr options, confirmation.
+- The Lidarr page address before and after Lidarr has the album.
 - In Lidarr: the artist is added unmonitored, only the requested album is monitored, the album search is sent.
 - After a restart of the application the session and the token remain, and resuming sends no second search.
 - After the missing files are written and rescanned: Lidarr imports them, the application reports the album as completed, the Navidrome playlist is updated in source order, and a repeated sync changes nothing.

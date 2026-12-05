@@ -436,9 +436,24 @@ pass "the search offers the studio album"
 answer=$(app 200 POST /track-list "{\"groupId\":\"$DUMMY_GROUP\",\"musicbrainzId\":\"$release\"}")
 check "the song list of the release holds both missing songs" "$answer" \
     '[.songs[] | select(.state == "found" or .state == "probable") | .trackId] | contains(["t2", "t3"])'
+edition=$(jq -er .editionId <<<"$answer")
 check "the release is selected" \
     "$(app 200 POST /select-album "{\"groupId\":\"$DUMMY_GROUP\",\"musicbrainzId\":\"$release\"}")" \
     '.selectedCandidateId == $release' --arg release "$release"
+check "the search by artist lists the album and keeps the choice" \
+    "$(app 200 POST /search-albums "{\"groupId\":\"$DUMMY_GROUP\",\"mode\":\"artist\"}")" \
+    '.lastSearch.mode == "artist" and .selectedCandidateId == $release
+        and ([.candidates[].musicbrainzId] | index($release)) != null' --arg release "$release"
+for reference in "$release" "https://musicbrainz.org/release/$edition"; do
+    check "the search for $reference finds the release group" \
+        "$(app 200 POST /search-albums "{\"groupId\":\"$DUMMY_GROUP\",\"mode\":\"mbid\",\"mbid\":\"$reference\"}")" \
+        '.lastSearch == {mode: "mbid", found: 1} and .selectedCandidateId == $release
+            and ([.candidates[].musicbrainzId] == [$release])' --arg release "$release"
+done
+app 400 POST /search-albums "{\"groupId\":\"$DUMMY_GROUP\",\"mode\":\"mbid\",\"mbid\":\"Dummy\"}" >/dev/null
+check "an album unknown to Lidarr opens the add page" \
+    "$(app 200 POST /lidarr-page "{\"groupId\":\"$DUMMY_GROUP\"}")" \
+    '.url == "http://127.0.0.1:8686/add/search?term=lidarr:" + $release' --arg release "$release"
 check "the other missing album is skipped" \
     "$(app 200 POST /skip-album "{\"groupId\":\"$SKIPPED_GROUP\",\"skipped\":true}")" '.skipped'
 
@@ -486,6 +501,9 @@ check "Lidarr holds the artist, unmonitored" "$artists" '
 artist_path=$(jq -er '.[0].path' <<<"$artists")
 check "only the requested album is monitored" "$(lidarr 200 GET "/album?artistId=$artist_id")" \
     '[.[] | select(.monitored) | .foreignAlbumId] == [$release]' --arg release "$release"
+check "an album Lidarr has opens its album page" \
+    "$(app 200 POST /lidarr-page "{\"groupId\":\"$DUMMY_GROUP\"}")" \
+    '.url == "http://127.0.0.1:8686/album/" + $release' --arg release "$release"
 check "Lidarr received the album search" "$(lidarr 200 GET "/command/$command_id")" \
     '.name == "AlbumSearch" and .body.albumIds == [$id]' --argjson id "$album_id"
 

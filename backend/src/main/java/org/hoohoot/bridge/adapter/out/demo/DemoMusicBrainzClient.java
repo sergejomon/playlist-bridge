@@ -4,6 +4,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.stream.IntStream;
 import org.hoohoot.bridge.domain.AlbumCandidate;
 import org.hoohoot.bridge.domain.Edition;
@@ -56,6 +57,21 @@ final class DemoMusicBrainzClient implements MusicBrainzClient {
     @Override
     public List<AlbumCandidate> searchReleaseGroups(String artist, String album) {
         return search(artist + " " + album);
+    }
+
+    @Override
+    public List<AlbumCandidate> getArtistReleaseGroups(String artist) {
+        return ALBUMS.stream().filter(album -> album.artist().equalsIgnoreCase(artist)).toList();
+    }
+
+    @Override
+    public Optional<AlbumCandidate> getReleaseGroup(String releaseGroupId) {
+        return ALBUMS.stream().filter(album -> album.musicbrainzId().equals(releaseGroupId)).findFirst();
+    }
+
+    @Override
+    public Optional<AlbumCandidate> getReleaseGroupOfRelease(String releaseId) {
+        return getReleaseGroup(releaseId);
     }
 
     @Override

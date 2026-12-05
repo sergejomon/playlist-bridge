@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -54,6 +55,12 @@ final class MusicBrainzMapping {
                 .filter(group -> present(group.id()))
                 .map(group -> candidate(group, null, null))
                 .toList();
+    }
+
+    static Optional<AlbumCandidate> fromReleaseGroup(ReleaseGroup group, List<ArtistCredit> releaseCredit) {
+        return Optional.ofNullable(group)
+                .filter(found -> present(found.id()))
+                .map(found -> candidate(found, releaseCredit, null));
     }
 
     static List<Edition> editions(List<EditionRelease> releases) {

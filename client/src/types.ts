@@ -88,7 +88,7 @@ export interface AlbumCandidate {
   probableTrackIds?: string[]
 }
 
-export type SearchMode = 'auto' | 'song' | 'album'
+export type SearchMode = 'auto' | 'song' | 'album' | 'artist' | 'mbid'
 
 export interface SearchRequest {
   mode: SearchMode
@@ -96,6 +96,11 @@ export interface SearchRequest {
   artist?: string
   title?: string
   album?: string
+  mbid?: string
+}
+
+export interface LidarrPage {
+  url: string
 }
 
 export interface Edition {

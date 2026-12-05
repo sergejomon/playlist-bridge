@@ -8,5 +8,9 @@ public enum SearchMode {
     @JsonProperty("song")
     SONG,
     @JsonProperty("album")
-    ALBUM
+    ALBUM,
+    @JsonProperty("artist")
+    ARTIST,
+    @JsonProperty("mbid")
+    MBID
 }

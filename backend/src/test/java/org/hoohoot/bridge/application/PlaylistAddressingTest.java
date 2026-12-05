@@ -174,4 +174,15 @@ class PlaylistAddressingTest extends RouteTest {
         assertFalse(skipped("one"));
         assertFalse(skipped("two"));
     }
+
+    @Test
+    void givesATokenTheLidarrPageOfTheAddressedPlaylist() {
+        twoClients();
+
+        JsonNode page = expect(200, cadence.post("/api/lidarr-page", Map.of("groupId", "a"))).body();
+
+        assertEquals("https://lidarr.test/add/search?term=lidarr:rg-1", page.path("url").asText());
+        expect(409, cadence.with("X-Playlist-Id", "gone").post("/api/lidarr-page", Map.of("groupId", "a")));
+        assertEquals("two", active());
+    }
 }

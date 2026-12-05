@@ -8,6 +8,7 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.BiFunction;
 import java.util.function.Function;
@@ -212,6 +213,12 @@ final class FakeServices {
         Function<String, List<AlbumCandidate>> byIsrc = isrc -> List.of();
         BiFunction<String, String, List<AlbumCandidate>> recordings = (artist, title) -> List.of();
         BiFunction<String, String, List<AlbumCandidate>> releaseGroups = (artist, album) -> List.of();
+        final List<String> artistSearches = new ArrayList<>();
+        final List<String> groupLookups = new ArrayList<>();
+        final List<String> releaseLookups = new ArrayList<>();
+        Function<String, List<AlbumCandidate>> artistGroups = artist -> List.of();
+        Function<String, Optional<AlbumCandidate>> groups = id -> Optional.empty();
+        Function<String, Optional<AlbumCandidate>> groupsOfReleases = id -> Optional.empty();
         List<Edition> editions = List.of();
         List<ReleaseTrack> releaseTracks = List.of();
 
@@ -231,6 +238,24 @@ final class FakeServices {
         public List<AlbumCandidate> searchReleaseGroups(String artist, String album) {
             releaseGroupSearches.add(artist + "|" + album);
             return releaseGroups.apply(artist, album);
+        }
+
+        @Override
+        public List<AlbumCandidate> getArtistReleaseGroups(String artist) {
+            artistSearches.add(artist);
+            return artistGroups.apply(artist);
+        }
+
+        @Override
+        public Optional<AlbumCandidate> getReleaseGroup(String releaseGroupId) {
+            groupLookups.add(releaseGroupId);
+            return groups.apply(releaseGroupId);
+        }
+
+        @Override
+        public Optional<AlbumCandidate> getReleaseGroupOfRelease(String releaseId) {
+            releaseLookups.add(releaseId);
+            return groupsOfReleases.apply(releaseId);
         }
 
         @Override

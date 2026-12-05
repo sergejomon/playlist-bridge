@@ -16,6 +16,8 @@ import org.hoohoot.bridge.domain.AlbumCandidate;
 import org.hoohoot.bridge.domain.MusicBrainzException;
 import org.hoohoot.bridge.domain.SpotifyPlaylistTracks;
 import org.hoohoot.bridge.domain.SpotifyTrack;
+import java.util.Optional;
+import org.hoohoot.bridge.domain.LidarrFixtures;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -162,5 +164,68 @@ class AlbumRoutesTest extends RouteTest {
 
         assertEquals(List.of("X", "Y"), texts(searched.path("candidates"), "musicbrainzId"));
         assertEquals("Y", searched.path("selectedCandidateId").asText());
+    }
+
+    private static final String MBID = "0b1c2d3e-0000-4000-8000-00000000abcd";
+
+    @Test
+    void searchesByArtistAndByMusicBrainzId() {
+        world.musicbrainz.artistGroups = artist -> List.of(candidate("A", "By artist"));
+        world.musicbrainz.groups = id -> Optional.of(candidate("G", "By id"));
+
+        JsonNode byArtist = expect(200,
+                api.post("/api/search-albums", Map.of("groupId", "alb-1", "mode", "artist"))).body();
+        JsonNode byId = expect(200, api.post("/api/search-albums",
+                Map.of("groupId", "alb-1", "mode", "mbid", "mbid", " " + MBID + " "))).body();
+
+        assertEquals("artist", byArtist.path("lastSearch").path("mode").asText());
+        assertEquals("A", byArtist.path("selectedCandidateId").asText());
+        assertEquals("mbid", byId.path("lastSearch").path("mode").asText());
+        assertEquals(List.of(MBID), world.musicbrainz.groupLookups);
+        assertEquals("mbid", savedSession("pl").albumGroups().getFirst().lastSearch().mode().name().toLowerCase());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "{\"groupId\":\"alb-1\",\"mode\":\"mbid\"}",
+            "{\"groupId\":\"alb-1\",\"mode\":\"mbid\",\"mbid\":5}",
+            "{\"groupId\":\"alb-1\",\"mode\":\"mbid\",\"mbid\":\"Dummy\"}"})
+    void refusesASearchWithoutAMusicBrainzReference(String body) {
+        assertEquals("That is not a MusicBrainz release ID or link. Paste one from musicbrainz.org.",
+                expect(400, api.post("/api/search-albums", body)).body().path("error").asText());
+    }
+
+    private String lidarrPage(Map<String, Object> body) {
+        return expect(200, api.post("/api/lidarr-page", body)).body().path("url").asText();
+    }
+
+    @Test
+    void givesTheLidarrPageOfTheChosenOrNamedReleaseWithoutWriting() {
+        search();
+        world.lidarr.lookups.put("X", LidarrFixtures.album(7, 3, "X"));
+        world.lidarr.lookups.put("Y", LidarrFixtures.album(0, 0, "Y"));
+        expect(200, select("{\"groupId\":\"alb-1\",\"musicbrainzId\":\"X\"}"));
+        List<String> before = rows();
+
+        assertEquals("https://lidarr.test/album/X", lidarrPage(Map.of("groupId", "alb-1")));
+        assertEquals("https://lidarr.test/add/search?term=lidarr:Y",
+                lidarrPage(Map.of("groupId", "alb-1", "musicbrainzId", "Y")));
+
+        assertTrue(world.lidarr.writes.isEmpty());
+        assertEquals(before, rows());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "{}",
+            "{\"groupId\":\"nope\"}",
+            "{\"groupId\":\"alb-1\"}",
+            "{\"groupId\":\"alb-1\",\"musicbrainzId\":\"unlisted\"}",
+            "{\"groupId\":\"alb-1\",\"musicbrainzId\":null}",
+            "{\"groupId\":\"alb-1\",\"musicbrainzId\":\"\"}"})
+    void refusesALidarrPage(String body) {
+        expect(400, api.post("/api/lidarr-page", body));
+
+        assertTrue(world.lidarr.calls.isEmpty());
     }
 }

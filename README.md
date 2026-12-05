@@ -8,7 +8,7 @@ The backend is a Quarkus application in `backend/`, the screens are a Vue applic
 
 1. On the Setup page, connect your Spotify account. No Spotify app, client ID or key is needed. Spotify login goes through Lidarr's relay at `spotify.lidarr.audio`.
 2. Pick a playlist on the Playlists page.
-3. On the Review page, decide the doubtful matches, and select a release for every missing album or skip it.
+3. On the Review page, decide the doubtful matches, and select a release for every missing album or skip it. You can search by song, by album, by artist, or with a MusicBrainz ID or musicbrainz.org link, and open the chosen release in Lidarr.
 4. The Confirm page shows what will be requested. Nothing is sent to Lidarr until you confirm.
 5. The Progress page follows the requests.
 6. Once the albums are downloaded and scanned by Navidrome, sync the playlist on the Sync page. A preview shows what will change.

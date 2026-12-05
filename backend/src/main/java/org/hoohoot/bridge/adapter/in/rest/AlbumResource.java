@@ -9,8 +9,10 @@ import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.core.MediaType;
 import java.util.List;
 import java.util.Optional;
+import org.hoohoot.bridge.adapter.config.BridgeSettings;
 import org.hoohoot.bridge.application.BridgeService;
 import org.hoohoot.bridge.domain.AlbumGroup;
+import org.hoohoot.bridge.domain.LidarrPage;
 import org.hoohoot.bridge.domain.PlaylistSession;
 import org.hoohoot.bridge.domain.SearchMode;
 import org.hoohoot.bridge.domain.SearchRequest;
@@ -29,6 +31,9 @@ public class AlbumResource {
 
     @Inject
     CurrentUser user;
+
+    @Inject
+    BridgeSettings settings;
 
     @POST
     @Path("/search-albums")
@@ -52,6 +57,19 @@ public class AlbumResource {
             throw Body.refuse("groupId and musicbrainzId must be non-empty strings");
         }
         return user.bridge().loadTrackList(user.address(), groupId.get(), musicbrainzId.get(), edition.textValue());
+    }
+
+    @POST
+    @Path("/lidarr-page")
+    public LidarrPage lidarrPage(@HeaderParam("Content-Type") String type, byte[] raw) {
+        BridgeService bridge = user.bridge();
+        JsonNode body = Body.read(type, raw);
+        String groupId = groupId(body);
+        JsonNode release = body.path("musicbrainzId");
+        if (!(release.isMissingNode() || release.isTextual() && !release.textValue().isEmpty())) {
+            throw Body.refuse("musicbrainzId must be a non-empty string");
+        }
+        return bridge.lidarrPage(user.address(), groupId, release.textValue(), settings.lidarrPublicUrl());
     }
 
     @POST
@@ -110,6 +128,8 @@ public class AlbumResource {
                     case "auto" -> Optional.of(SearchMode.AUTO);
                     case "song" -> Optional.of(SearchMode.SONG);
                     case "album" -> Optional.of(SearchMode.ALBUM);
+                    case "artist" -> Optional.of(SearchMode.ARTIST);
+                    case "mbid" -> Optional.of(SearchMode.MBID);
                     default -> Optional.empty();
                 };
         if (mode.isEmpty()
@@ -120,7 +140,11 @@ public class AlbumResource {
             return Optional.empty();
         }
         return Optional.of(new SearchRequest(mode.get(), stripped(body, "trackId"), stripped(body, "artist"),
-                stripped(body, "title"), stripped(body, "album")));
+                stripped(body, "title"), stripped(body, "album"), reference(mode.get(), body)));
+    }
+
+    private static String reference(SearchMode mode, JsonNode body) {
+        return mode == SearchMode.MBID && isSearchText(body, "mbid", false) ? stripped(body, "mbid") : null;
     }
 
     private static boolean isSearchText(JsonNode body, String name, boolean mayBeBlank) {

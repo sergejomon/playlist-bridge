@@ -151,6 +151,14 @@ export function editedSearch(mode: 'song' | 'album', form: SearchForm): SearchRe
     : { mode, artist: form.artist.trim(), album: form.album.trim() }
 }
 
+export function referenceSearch(text: string): SearchRequest {
+  return { mode: 'mbid', mbid: text.trim() }
+}
+
+export function canSearchReference(text: string | undefined): boolean {
+  return (text ?? '').trim() !== ''
+}
+
 export function foundNothing(group: AlbumGroup): boolean {
   return group.lastSearch?.found === 0
 }
@@ -160,7 +168,7 @@ export function searchOutcome(group: AlbumGroup): string {
     return ''
   }
   return group.candidates.length === 0
-    ? 'No release found. Try the other search, or edit it.'
+    ? 'No release found. Try another search, or edit it.'
     : 'The last search found nothing new. The earlier results are still listed.'
 }
 

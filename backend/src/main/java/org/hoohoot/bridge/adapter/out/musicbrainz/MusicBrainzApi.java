@@ -30,6 +30,35 @@ public interface MusicBrainzApi {
             @QueryParam("fmt") String format);
 
     @GET
+    @Path("/release-group")
+    Response releaseGroupsOfArtist(
+            @HeaderParam("User-Agent") String agent,
+            @HeaderParam("Accept") String accept,
+            @QueryParam("artist") String artistId,
+            @QueryParam("inc") String include,
+            @QueryParam("limit") int limit,
+            @QueryParam("offset") int offset,
+            @QueryParam("fmt") String format);
+
+    @GET
+    @Path("/release-group/{id}")
+    Response releaseGroup(
+            @HeaderParam("User-Agent") String agent,
+            @HeaderParam("Accept") String accept,
+            @PathParam("id") String id,
+            @QueryParam("inc") String include,
+            @QueryParam("fmt") String format);
+
+    @GET
+    @Path("/artist")
+    Response artists(
+            @HeaderParam("User-Agent") String agent,
+            @HeaderParam("Accept") String accept,
+            @QueryParam("query") String query,
+            @QueryParam("limit") int limit,
+            @QueryParam("fmt") String format);
+
+    @GET
     @Path("/release")
     Response releases(
             @HeaderParam("User-Agent") String agent,
