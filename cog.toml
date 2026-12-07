@@ -1,0 +1,11 @@
+tag_prefix = "v"
+branch_whitelist = ["main"]
+ignore_merge_commits = true
+
+pre_bump_hooks = [
+    "npm version {{version}} --no-git-tag-version --allow-same-version",
+    "./backend/mvnw -B -f backend/pom.xml versions:set -DnewVersion={{version}} -DgenerateBackupPoms=false",
+]
+
+[changelog]
+path = "CHANGELOG.md"
