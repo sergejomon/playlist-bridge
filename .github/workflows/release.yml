@@ -1,0 +1,109 @@
+name: Release
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+env:
+  REGISTRY: docker.hoohoot.org
+  IMAGE: docker.hoohoot.org/serge/playlist-bridge
+  COG_VERSION: 7.0.0
+  COG_SHA256: e03938ff2c4c86d71c00c0f3284dbbe95c5ca76fe34a51f33e945c23010d59bb
+
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 25
+          cache: maven
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Test backend
+        working-directory: backend
+        run: ./mvnw -B verify
+
+      - name: Test client
+        run: |
+          npx vitest run tests/client-*.test.ts
+          npm run typecheck
+
+      - name: Install cocogitto
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/cog.tar.gz" "https://github.com/cocogitto/cocogitto/releases/download/$COG_VERSION/cocogitto-$COG_VERSION-x86_64-unknown-linux-musl.tar.gz"
+          echo "$COG_SHA256  $RUNNER_TEMP/cog.tar.gz" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/bin"
+          tar -xzf "$RUNNER_TEMP/cog.tar.gz" -C "$RUNNER_TEMP/bin" --strip-components=1 x86_64-unknown-linux-musl/cog
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+
+      - name: Bump version
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          before=$(git rev-parse HEAD)
+          cog bump --auto
+          if [ "$(git rev-parse HEAD)" = "$before" ]; then
+            echo '::error::Nothing to release'
+            exit 1
+          fi
+          tag=$(git describe --tags --exact-match)
+          echo "TAG=$tag" >> "$GITHUB_ENV"
+          echo "VERSION=${tag#v}" >> "$GITHUB_ENV"
+
+      - name: Log in to the registry
+        env:
+          HARBOR_USERNAME: ${{ secrets.HARBOR_USERNAME }}
+          HARBOR_TOKEN: ${{ secrets.HARBOR_TOKEN }}
+        run: printf '%s' "$HARBOR_TOKEN" | docker login "$REGISTRY" --username "$HARBOR_USERNAME" --password-stdin
+
+      - name: Build image
+        run: docker build -t "$IMAGE:$VERSION" .
+
+      - name: Check that main has not moved and the tag is free
+        run: |
+          git fetch --no-tags origin main
+          if [ "$(git rev-parse FETCH_HEAD)" != "$GITHUB_SHA" ]; then
+            echo '::error::main has moved, start a new run'
+            exit 1
+          fi
+          remote_tag=$(git ls-remote --tags origin "refs/tags/$TAG")
+          if [ -n "$remote_tag" ]; then
+            echo "::error::$TAG already exists"
+            exit 1
+          fi
+
+      - name: Push image
+        run: docker push "$IMAGE:$VERSION"
+
+      - name: Push commit and tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: git push --atomic "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git" HEAD:main "$TAG"
+
+      - name: Create GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cog changelog --at "$TAG" > "$RUNNER_TEMP/notes.md"
+          gh release create "$TAG" --title "$TAG" --notes-file "$RUNNER_TEMP/notes.md"
