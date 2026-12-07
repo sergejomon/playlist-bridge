@@ -2,6 +2,12 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## v0.2.0 - 2026-12-07
+#### Features
+- offer demo mode only in local development (#2) - (0d4d385) - Serge
+
+- - -
+
 ## v0.1.0 - 2026-12-07
 #### Features
 - search by artist and MusicBrainz ID, open in Lidarr - (d06461f) - sergejomon
