@@ -46,7 +46,14 @@ public final class Account {
         return login.complete(nonce, query);
     }
 
+    public boolean demoAvailable() {
+        return connections.demoAvailable();
+    }
+
     public synchronized void enterDemo(String username) {
+        if (!demoAvailable()) {
+            throw new BridgeException("Demo mode is only available in local development", 409);
+        }
         if (current(username).bridge().isRunning()) {
             throw new BridgeException(
                     "Albums are being requested or a playlist is being synced. Connect again when that has finished.",

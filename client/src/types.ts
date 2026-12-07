@@ -8,6 +8,7 @@ export interface AppStatus {
   spotifyConnected: boolean
   connected: boolean
   canLeaveDemo: boolean
+  demoAvailable: boolean
   playlistName?: string
   username: string
   apiUrl?: string

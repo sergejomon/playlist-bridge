@@ -68,6 +68,7 @@ describe('setup page', () => {
       spotifyConnected: false,
       connected: true,
       canLeaveDemo: false,
+      demoAvailable: false,
       username: 'listener',
     }
     expect(showSpotifyLogin(base)).toBe(true)

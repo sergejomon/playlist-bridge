@@ -2,8 +2,10 @@ package org.hoohoot.bridge.application;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.quarkus.test.junit.QuarkusTest;
 import java.util.List;
@@ -55,6 +57,23 @@ class SettingsRoutesTest extends RouteTest {
 
         assertEquals(SERVER_SETTINGS, reply.body().path("error").asText());
         assertEquals(List.of(), rows());
+    }
+
+    @Test
+    void offersDemoModeWhenItIsAvailable() {
+        assertTrue(api.get("/api/status").body().path("demoAvailable").asBoolean());
+    }
+
+    @Test
+    void refusesDemoModeWhenItIsNotAvailable() {
+        world.demoAvailable = false;
+
+        Api.Reply reply = expect(409, api.post("/api/connect", Map.of("demo", true)));
+
+        assertEquals("Demo mode is only available in local development", reply.body().path("error").asText());
+        JsonNode status = api.get("/api/status").body();
+        assertFalse(status.path("demo").asBoolean(true));
+        assertFalse(status.path("demoAvailable").asBoolean(true));
     }
 
     @Test
