@@ -24,6 +24,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
+          persist-credentials: false
 
       - uses: actions/setup-java@v6
         with:
@@ -79,11 +80,26 @@ jobs:
       - name: Build image
         run: docker build -t "$IMAGE:$VERSION" .
 
+      - name: Check that main has not moved and the tag is free
+        run: |
+          git fetch --no-tags origin main
+          if [ "$(git rev-parse FETCH_HEAD)" != "$GITHUB_SHA" ]; then
+            echo '::error::main has moved, start a new run'
+            exit 1
+          fi
+          remote_tag=$(git ls-remote --tags origin "refs/tags/$TAG")
+          if [ -n "$remote_tag" ]; then
+            echo "::error::$TAG already exists"
+            exit 1
+          fi
+
       - name: Push image
         run: docker push "$IMAGE:$VERSION"
 
       - name: Push commit and tag
-        run: git push --atomic origin HEAD:main "$TAG"
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: git push --atomic "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git" HEAD:main "$TAG"
 
       - name: Create GitHub release
         env:

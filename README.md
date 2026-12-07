@@ -97,6 +97,14 @@ npm run typecheck
 
 In GitHub, open Actions, choose Release and run it on `main`. It runs the tests, takes the next version from the commit messages since the last release, and publishes `docker.hoohoot.org/serge/playlist-bridge` with the tag `<version>`. It then adds the version commit, the tag `v<version>` and a GitHub release. With no `feat`, `fix` or breaking change since the last release, it publishes nothing and fails.
 
+If a run fails before the commit and tag are pushed, start a new run. Do not use "Re-run" once `main` has moved. If only the GitHub release is missing, create it by hand, with the version in place of `0.1.0`:
+
+```sh
+git fetch --tags origin
+cog changelog --at v0.1.0 > notes.md
+gh release create v0.1.0 --title v0.1.0 --notes-file notes.md
+```
+
 The repository needs the secrets `HARBOR_USERNAME` and `HARBOR_TOKEN`, from a robot account that can push and pull in the Harbor project `serge`.
 
 ## Known limits

@@ -4,7 +4,7 @@ ignore_merge_commits = true
 
 pre_bump_hooks = [
     "npm version {{version}} --no-git-tag-version --allow-same-version",
-    "./backend/mvnw -B -f backend/pom.xml versions:set -DnewVersion={{version}} -DgenerateBackupPoms=false",
+    "./backend/mvnw -B -f backend/pom.xml org.codehaus.mojo:versions-maven-plugin:2.26.0:set -DnewVersion={{version}} -DgenerateBackupPoms=false",
 ]
 
 [changelog]
