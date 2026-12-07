@@ -13,7 +13,7 @@ The backend is a Quarkus application in `backend/`, the screens are a Vue applic
 5. The Progress page follows the requests.
 6. Once the albums are downloaded and scanned by Navidrome, sync the playlist on the Sync page. A preview shows what will change.
 
-Demo mode on the Setup page uses built-in fake data and writes to no real service.
+Demo mode on the Setup page uses built-in fake data and writes to no real service. It is for local development only: it appears only when `BRIDGE_DEV_USER` is set, which the application accepts only when it listens on loopback.
 
 Other applications, such as Cadence, can use your account with a token made on the API tokens page. A token is shown once, only its hash is stored, and it can be revoked there.
 

@@ -26,6 +26,11 @@ public class TestConnections extends ConfiguredConnections {
     }
 
     @Override
+    public boolean demoAvailable() {
+        return world.demoAvailable;
+    }
+
+    @Override
     public SpotifyClient spotify() {
         return world.spotify.get();
     }

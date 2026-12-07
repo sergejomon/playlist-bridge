@@ -27,5 +27,7 @@ public interface Connections {
 
     ProgressStore store(String uid);
 
+    boolean demoAvailable();
+
     Demo demo();
 }

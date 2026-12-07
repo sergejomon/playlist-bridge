@@ -12,5 +12,6 @@ final class World {
     final FakeServices.MusicBrainz musicbrainz = new FakeServices.MusicBrainz();
     final FakeServices.Spotify sharedSpotify = new FakeServices.Spotify();
     final List<String> navidromeUsers = new CopyOnWriteArrayList<>();
+    volatile boolean demoAvailable = true;
     volatile Supplier<SpotifyClient> spotify = () -> sharedSpotify;
 }

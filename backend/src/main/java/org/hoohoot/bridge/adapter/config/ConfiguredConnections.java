@@ -74,6 +74,11 @@ public class ConfiguredConnections implements Connections {
     }
 
     @Override
+    public boolean demoAvailable() {
+        return settings.devUser() != null;
+    }
+
+    @Override
     public Demo demo() {
         return DemoServices.create();
     }

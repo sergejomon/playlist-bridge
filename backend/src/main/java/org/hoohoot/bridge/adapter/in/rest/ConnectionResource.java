@@ -32,6 +32,7 @@ public class ConnectionResource {
             boolean spotifyConnected,
             boolean connected,
             boolean canLeaveDemo,
+            boolean demoAvailable,
             String playlistName,
             String username,
             String apiUrl) {
@@ -51,7 +52,7 @@ public class ConnectionResource {
         boolean real = !current.demo();
         String apiUrl = user.tokenId().isEmpty() && settings.apiUrl() != null ? settings.apiUrl().toString() : null;
         return new Status(real, current.demo(), session.isPresent(), real, real, real,
-                current.spotify().isConnected(), true, current.demo(),
+                current.spotify().isConnected(), true, current.demo(), user.account().demoAvailable(),
                 session.map(PlaylistSession::spotifyPlaylistName).orElse(null), user.username(), apiUrl);
     }
 

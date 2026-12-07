@@ -1,7 +1,7 @@
 <template>
   <div>
     <h2>Setup</h2>
-    <p class="muted" style="margin-bottom: 1rem">Connect your Spotify account or use demo mode.</p>
+    <p class="muted" style="margin-bottom: 1rem">Connect your Spotify account{{ appStatus?.demoAvailable ? ' or use demo mode' : '' }}.</p>
 
     <p v-if="error" class="error" role="alert">{{ error }}</p>
 
@@ -26,7 +26,7 @@
       <router-link to="/tokens" class="text-link">API tokens</router-link>
     </div>
 
-    <div style="margin-bottom: 1.5rem">
+    <div v-if="appStatus?.demoAvailable" style="margin-bottom: 1.5rem">
       <button type="button" class="secondary" @click="startDemo" :disabled="busy">Demo Mode</button>
     </div>
   </div>
