@@ -95,7 +95,7 @@ npm run typecheck
 
 ### Releases
 
-In GitHub, open Actions, choose Release and run it on `main`. It runs the tests, takes the next version from the commit messages since the last release, and publishes `docker.hoohoot.org/serge/playlist-bridge` with the tags `<version>` and `latest`. It then adds the version commit, the tag `v<version>` and a GitHub release. With no `feat`, `fix` or breaking change since the last release, it publishes nothing and fails.
+In GitHub, open Actions, choose Release and run it on `main`. It runs the tests, takes the next version from the commit messages since the last release, and publishes `docker.hoohoot.org/serge/playlist-bridge` with the tag `<version>`. It then adds the version commit, the tag `v<version>` and a GitHub release. With no `feat`, `fix` or breaking change since the last release, it publishes nothing and fails.
 
 The repository needs the secrets `HARBOR_USERNAME` and `HARBOR_TOKEN`, from a robot account that can push and pull in the Harbor project `serge`.
 

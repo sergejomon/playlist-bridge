@@ -77,12 +77,10 @@ jobs:
         run: printf '%s' "$HARBOR_TOKEN" | docker login "$REGISTRY" --username "$HARBOR_USERNAME" --password-stdin
 
       - name: Build image
-        run: docker build -t "$IMAGE:$VERSION" -t "$IMAGE:latest" .
+        run: docker build -t "$IMAGE:$VERSION" .
 
       - name: Push image
-        run: |
-          docker push "$IMAGE:$VERSION"
-          docker push "$IMAGE:latest"
+        run: docker push "$IMAGE:$VERSION"
 
       - name: Push commit and tag
         run: git push --atomic origin HEAD:main "$TAG"
