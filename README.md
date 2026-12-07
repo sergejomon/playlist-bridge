@@ -93,6 +93,12 @@ npm run typecheck
 
 `docker build -t playlist-bridge .` builds one container. It keeps no files, all saved data is in PostgreSQL. Run one copy: Spotify tokens and running requests are in memory, so after a restart users connect Spotify again.
 
+### Releases
+
+In GitHub, open Actions, choose Release and run it on `main`. It runs the tests, takes the next version from the commit messages since the last release, and publishes `docker.hoohoot.org/serge/playlist-bridge` with the tags `<version>` and `latest`. It then adds the version commit, the tag `v<version>` and a GitHub release. With no `feat`, `fix` or breaking change since the last release, it publishes nothing and fails.
+
+The repository needs the secrets `HARBOR_USERNAME` and `HARBOR_TOKEN`, from a robot account that can push and pull in the Harbor project `serge`.
+
 ## Known limits
 
 - Albums appear in Navidrome only after it has scanned them.
